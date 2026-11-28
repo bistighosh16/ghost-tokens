@@ -43,15 +43,6 @@
     const headGallery = document.getElementById('head-gallery');
     const headGalleryGrid = document.getElementById('head-gallery-grid');
     const headGalleryLayer = document.getElementById('head-gallery-layer');
-    const scanInput = document.getElementById('scan-text');
-    const scanButton = document.getElementById('scan-button');
-    const scanStatus = document.getElementById('scan-status');
-    const scanResults = document.getElementById('scan-results');
-    const scanHauntLevel = document.getElementById('scan-haunt-level');
-    const scanHauntCount = document.getElementById('scan-haunt-count');
-    const scanMeter = document.getElementById('scan-meter');
-    const scanMeterFill = document.getElementById('scan-meter-fill');
-    const scanRule = document.getElementById('scan-rule');
 
     let steps = [];
     let config = null;
@@ -68,16 +59,22 @@
     let generationActive = false;
     let branchComparison = null;
     let demoExamples = null;
-    let scanTokens = null;
-    let scanWasTrimmed = false;
 
     function ghostThresholds() {
         return GhostSignals.thresholdsForSensitivity(ghostThreshold.value);
     }
 
+    function updateSensitivityTrack() {
+        const min = Number(ghostThreshold.min);
+        const max = Number(ghostThreshold.max);
+        const progress = ((Number(ghostThreshold.value) - min) / (max - min)) * 100;
+        ghostThreshold.style.setProperty('--range-progress', `${progress}%`);
+    }
+
     function setStatus(state, text) {
         statusDot.className = `dot dot-${state}`;
         statusText.textContent = text;
+        document.body.classList.toggle('is-generating', state === 'active');
     }
 
     function renderTokenStream(activeIdx = -1) {
@@ -93,7 +90,8 @@
             const exorcise = isActive && ghost
                 ? `<button class="exorcise-btn" type="button" data-exorcise-step="${idx}" title="Force the best other candidate and continue">Exorcise</button>`
                 : '';
-            html += `<span class="chip-wrap"><span class="${cls} ${ghost ? 'chip-ghost' : 'chip-solid'}" data-step="${idx}" title="${escapeAttr(details)}">${vis(s.token_str || '')}</span>${exorcise}</span>`;
+            const wrapperClass = exorcise ? 'chip-wrap has-exorcise' : 'chip-wrap';
+            html += `<span class="${wrapperClass}"><span class="${cls} ${ghost ? 'chip-ghost' : 'chip-solid'}" data-step="${idx}" title="${escapeAttr(details)}">${vis(s.token_str || '')}</span>${exorcise}</span>`;
         });
         tokenStream.innerHTML = html;
         emptyHint.hidden = steps.length > 0;
@@ -111,21 +109,30 @@
     }
 
     function updateHauntBadge() {
+        const number = hauntBadge.querySelector('.haunt-number');
+        const tier = hauntBadge.querySelector('.haunt-tier');
         if (!steps.length) {
-            hauntBadge.textContent = 'haunt: —';
+            number.textContent = '—';
+            tier.textContent = 'Calm';
             hauntBadge.dataset.level = 'idle';
+            hauntBadge.style.setProperty('--haunt-progress', '0%');
             return;
         }
         const countable = steps.filter(step => GhostSignals.isCountableToken(step.token_str));
         if (!countable.length) {
-            hauntBadge.textContent = 'haunt: — · 0 content tokens';
+            number.textContent = '—';
+            tier.textContent = 'No content';
             hauntBadge.dataset.level = 'idle';
+            hauntBadge.style.setProperty('--haunt-progress', '0%');
             return;
         }
         const ghostCount = countable.filter(isGhost).length;
         const percent = hauntPercent(steps);
-        hauntBadge.textContent = `haunt: ${percent}% · ${ghostCount}/${countable.length} content tokens`;
+        number.textContent = `${percent}%`;
+        tier.textContent = percent < 30 ? 'Calm' : percent < 60 ? 'Restless' : 'Haunted';
         hauntBadge.dataset.level = percent < 30 ? 'low' : percent < 60 ? 'medium' : 'high';
+        hauntBadge.style.setProperty('--haunt-progress', `${percent}%`);
+        hauntBadge.setAttribute('aria-label', `Haunt level ${percent} percent, ${ghostCount} of ${countable.length} content tokens flagged`);
     }
 
     function getAlternatives(step, limit = 5) {
@@ -168,89 +175,10 @@
             .replace(/>/g, '&gt;');
     }
 
-    function scanTooltip(token) {
-        const alternatives = (token.alternatives || [])
-            .map(item => `  ${String(item.token_str || '').replace(/\s+/g, ' ') || '∅'} (${(Number(item.probability) * 100).toFixed(2)}%)`);
-        return [
-            `Surprise: ${Number(token.surprise_bits).toFixed(3)} bits`,
-            `Probability of this token: ${(Number(token.p_chosen) * 100).toFixed(4)}%`,
-            `Entropy: ${Number(token.entropy_bits).toFixed(3)} bits`,
-            `Top-two margin: ${(Number(token.margin) * 100).toFixed(3)} percentage points`,
-            'Most likely alternatives:',
-            ...(alternatives.length ? alternatives : ['  none available']),
-        ].join('\n');
-    }
-
-    function renderScanResults() {
-        const sensitivity = ghostThreshold.value;
-        const threshold = HauntScan.thresholdForSensitivity(sensitivity);
-        scanRule.textContent = `Scan rule: surprise ≥ ${threshold.toFixed(1)} bits.`;
-        if (!scanTokens) {
-            scanResults.innerHTML = '<span class="scan-empty"><span aria-hidden="true">👻</span> Paste text and scan it to see token-level surprise.</span>';
-            scanHauntLevel.textContent = 'No scan yet';
-            scanHauntCount.textContent = '0 of 0 content tokens';
-            scanMeter.setAttribute('aria-valuenow', '0');
-            scanMeter.dataset.level = 'idle';
-            scanMeterFill.style.width = '0%';
-            return;
-        }
-
-        const countable = scanTokens.filter(token => GhostSignals.isCountableToken(token.token_str));
-        const ghostCount = countable.filter(token => HauntScan.isGhost(token, sensitivity)).length;
-        const percent = HauntScan.hauntPercent(scanTokens, sensitivity);
-        scanHauntLevel.textContent = `${percent}% haunted`;
-        scanHauntCount.textContent = `${ghostCount} of ${countable.length} content tokens`;
-        scanMeter.setAttribute('aria-valuenow', String(percent));
-        scanMeter.dataset.level = percent < 30 ? 'low' : percent < 60 ? 'medium' : 'high';
-        scanMeterFill.style.width = `${percent}%`;
-        scanResults.innerHTML = scanTokens.map(token => {
-            const ghost = HauntScan.isGhost(token, sensitivity);
-            const details = escapeAttr(scanTooltip(token));
-            const tokenText = vis(token.token_str || '');
-            return `<span class="chip chip-gen ${ghost ? 'chip-ghost' : 'chip-solid'}" title="${details}" aria-label="${details}" tabindex="0" role="img">${tokenText}</span>`;
-        }).join('');
-    }
-
-    async function runHauntScan() {
-        const text = scanInput.value;
-        if (!text.trim()) {
-            scanTokens = null;
-            delete scanStatus.dataset.state;
-            scanStatus.textContent = 'Paste some text before scanning.';
-            renderScanResults();
-            return;
-        }
-
-        scanTokens = null;
-        scanWasTrimmed = false;
-        delete scanStatus.dataset.state;
-        scanButton.disabled = true;
-        scanStatus.textContent = 'Scanning with one model pass…';
-        renderScanResults();
-        try {
-            const response = await fetch('/api/scan', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ text }),
-            });
-            const payload = await response.json();
-            if (!response.ok) {
-                throw new Error(payload.detail || `Scan failed (${response.status}).`);
-            }
-            scanTokens = payload.tokens;
-            scanWasTrimmed = payload.trimmed;
-            renderScanResults();
-            delete scanStatus.dataset.state;
-            scanStatus.textContent = scanWasTrimmed
-                ? `Text trimmed to the first ${payload.max_tokens} tokens.`
-                : `Scanned ${payload.token_count} tokens.`;
-        } catch (error) {
-            console.error('Haunt Scan failed:', error);
-            scanStatus.textContent = error.message || 'Haunt Scan failed. Please try again.';
-            scanStatus.dataset.state = 'error';
-        } finally {
-            scanButton.disabled = false;
-        }
+    function chartMargins(width) {
+        const left = Math.min(38, Math.max(26, width * 0.1));
+        const right = Math.min(24, Math.max(14, width * 0.06));
+        return { left, right, plotWidth: Math.max(1, width - left - right) };
     }
 
     function renderConfidenceTrail() {
@@ -264,8 +192,8 @@
         context.setTransform(ratio, 0, 0, ratio, 0, 0);
         context.clearRect(0, 0, width, height);
 
-        const left = 38, right = 142, top = 8, bottom = 22;
-        const plotWidth = Math.max(1, width - left - right);
+        const { left, right, plotWidth } = chartMargins(width);
+        const top = 8, bottom = 22;
         const plotHeight = Math.max(1, height - top - bottom);
         const maxEntropy = 16;
         const xFor = index => left + (steps.length <= 1 ? plotWidth / 2 : index * plotWidth / (steps.length - 1));
@@ -294,6 +222,11 @@
 
         const thresholdY = yFor(ghostThresholds().entropy);
         if (thresholdY >= top && thresholdY <= top + plotHeight) {
+            context.fillStyle = 'rgba(111, 231, 183, 0.075)';
+            context.fillRect(left, top, plotWidth, thresholdY - top);
+            context.fillStyle = 'rgba(139, 240, 189, 0.8)';
+            context.textAlign = 'right';
+            context.fillText('ghost zone', left + plotWidth - 8, top + 14);
             context.beginPath();
             context.setLineDash([4, 3]);
             context.strokeStyle = 'rgba(181, 140, 255, 0.8)';
@@ -306,14 +239,30 @@
             const thresholdLabel = `${ghostThresholds().entropy.toFixed(1)} bits threshold`;
             const labelY = Math.max(top + 14, thresholdY - 3);
             const labelWidth = context.measureText(thresholdLabel).width;
-            context.fillStyle = '#090a0f';
-            context.fillRect(width - right + 4, labelY - 13, labelWidth + 4, 16);
+            const labelX = left + plotWidth - 6;
+            context.fillStyle = '#1e1130';
+            context.fillRect(labelX - labelWidth - 6, labelY - 13, labelWidth + 8, 16);
             context.fillStyle = '#d5bdff';
-            context.textAlign = 'left';
-            context.fillText(thresholdLabel, width - right + 6, labelY);
+            context.textAlign = 'right';
+            context.fillText(thresholdLabel, labelX - 2, labelY);
         }
 
         if (!steps.length) return;
+        const areaGradient = context.createLinearGradient(0, top, 0, top + plotHeight);
+        areaGradient.addColorStop(0, 'rgba(181, 140, 255, 0.28)');
+        areaGradient.addColorStop(1, 'rgba(181, 140, 255, 0.015)');
+        context.beginPath();
+        steps.forEach((step, index) => {
+            const x = xFor(index);
+            const y = yFor(Number(step.entropy_bits) || 0);
+            if (index === 0) context.moveTo(x, y);
+            else context.lineTo(x, y);
+        });
+        context.lineTo(xFor(steps.length - 1), top + plotHeight);
+        context.lineTo(xFor(0), top + plotHeight);
+        context.closePath();
+        context.fillStyle = areaGradient;
+        context.fill();
         context.beginPath();
         context.strokeStyle = '#b58cff';
         context.lineWidth = 1.5;
@@ -331,7 +280,12 @@
             context.beginPath();
             context.arc(x, y, isGhost(step) ? 3.5 : 2.2, 0, Math.PI * 2);
             context.fillStyle = isGhost(step) ? '#6fe7b7' : '#cbb4ff';
+            if (isGhost(step) && spookyMode.checked) {
+                context.shadowColor = 'rgba(111, 231, 183, 0.85)';
+                context.shadowBlur = 10;
+            }
             context.fill();
+            context.shadowBlur = 0;
         });
     }
 
@@ -457,7 +411,9 @@
         const step = steps[idx];
         stepIndicator.textContent = `${idx + 1} / ${steps.length}`;
         selectedToken.textContent = readableToken(step.token_str);
-        selectedConfidence.textContent = `${(Number(step.p_chosen) * 100).toFixed(2)}%`;
+        const confidence = Number(step.p_chosen) * 100;
+        selectedConfidence.textContent = `${confidence.toFixed(2)}%`;
+        selectedConfidence.parentElement.querySelector('.confidence-meter').style.setProperty('--confidence', `${Math.max(0, Math.min(100, confidence))}%`);
         selectedEntropy.textContent = `${Number(step.entropy_bits).toFixed(2)} bits`;
         selectedMargin.textContent = `${(Number(step.margin) * 100).toFixed(2)} pp`;
         renderSelectedAlternatives(step);
@@ -482,7 +438,12 @@
         alternatives.forEach(item => {
             const alternative = document.createElement('span');
             alternative.className = 'selected-alternative';
-            alternative.textContent = `${readableToken(item.token)} · ${(item.probability * 100).toFixed(1)}%`;
+            const label = document.createElement('span');
+            label.textContent = `${readableToken(item.token)} · ${(item.probability * 100).toFixed(1)}%`;
+            const bar = document.createElement('i');
+            bar.className = 'alternative-probability';
+            bar.style.setProperty('--probability', `${Math.max(0, Math.min(100, item.probability * 100))}%`);
+            alternative.append(label, bar);
             selectedAlternatives.appendChild(alternative);
         });
     }
@@ -491,6 +452,7 @@
         stepIndicator.textContent = '—';
         selectedToken.textContent = 'Select a word';
         selectedConfidence.textContent = '—';
+        selectedConfidence.parentElement.querySelector('.confidence-meter').style.setProperty('--confidence', '0%');
         selectedEntropy.textContent = '—';
         selectedMargin.textContent = '—';
         selectedAlternatives.textContent = 'Select a word to inspect alternatives.';
@@ -708,31 +670,33 @@
     ghostThreshold.addEventListener('input', () => {
         const thresholds = ghostThresholds();
         ghostThresholdValue.textContent = `${Number(ghostThreshold.value)}%`;
+        updateSensitivityTrack();
         ghostRule.textContent = `Ghost rule: H ≥ ${thresholds.entropy.toFixed(1)} bits AND raw P < ${(thresholds.probability * 100).toFixed(1)}%.`;
         renderTokenStream(selectedStepIdx);
-        renderScanResults();
         if (selectedStepIdx >= 0) selectStep(selectedStepIdx);
-    });
-
-    scanButton.addEventListener('click', runHauntScan);
-    document.querySelectorAll('[data-scan-preset]').forEach(button => {
-        button.addEventListener('click', () => {
-            scanInput.value = HauntScan.presets[button.dataset.scanPreset];
-            runHauntScan();
-        });
     });
 
     confidenceTrail.addEventListener('click', event => {
         if (!steps.length) return;
         const bounds = confidenceTrail.getBoundingClientRect();
-        const left = 38, right = 142;
-        const plotWidth = Math.max(1, bounds.width - left - right);
+        const { left, plotWidth } = chartMargins(bounds.width);
         const x = event.clientX - bounds.left - left;
         const index = steps.length <= 1
             ? 0
             : Math.max(0, Math.min(steps.length - 1, Math.round(x * (steps.length - 1) / plotWidth)));
         stepSlider.value = index;
         selectStep(index);
+    });
+    confidenceTrail.addEventListener('mousemove', event => {
+        if (!steps.length) return;
+        const bounds = confidenceTrail.getBoundingClientRect();
+        const { left, plotWidth } = chartMargins(bounds.width);
+        const x = event.clientX - bounds.left - left;
+        const index = steps.length <= 1
+            ? 0
+            : Math.max(0, Math.min(steps.length - 1, Math.round(x * (steps.length - 1) / plotWidth)));
+        const step = steps[index];
+        confidenceTrail.title = `${readableToken(step.token_str)} · entropy ${Number(step.entropy_bits).toFixed(2)} bits · raw confidence ${(Number(step.p_chosen) * 100).toFixed(2)}%`;
     });
 
     replayPlay.addEventListener('click', toggleReplay);
@@ -762,6 +726,12 @@
     underhood.addEventListener('toggle', () => {
         if (underhood.open) window.requestAnimationFrame(updateAttention);
     });
+    const underhoodLink = document.querySelector('[data-open-underhood]');
+    if (underhoodLink) {
+        underhoodLink.addEventListener('click', () => {
+            underhood.open = true;
+        });
+    }
 
     function applyDemoExample(id) {
         const example = demoExamples && demoExamples[id];
@@ -826,6 +796,7 @@
     });
 
     setStatus('idle', 'idle');
+    updateSensitivityTrack();
     loadDemoTrace().catch(error => {
         console.error('Unable to load the saved example trace:', error);
         traceSourceLabel.textContent = 'Saved example unavailable · generate to run a prompt.';

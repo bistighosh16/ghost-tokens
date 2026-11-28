@@ -6,11 +6,13 @@ const ProbBars = (() => {
     const tempSlider = document.getElementById('temp-slider');
     const toppSlider = document.getElementById('topp-slider');
     const topkSlider = document.getElementById('topk-slider');
+    const showMoreButton = document.getElementById('prob-show-more');
     const tempVal = document.getElementById('temp-val');
     const toppVal = document.getElementById('topp-val');
     const topkVal = document.getElementById('topk-val');
 
     let currentIds = [], currentValues = [], currentStrs = [], currentSampledId = null;
+    let showAll = false;
     let pickHandler = null;
 
     function pickFromTarget(target) {
@@ -68,28 +70,31 @@ const ProbBars = (() => {
             }
         }
 
-        const top12 = items.slice(0, 12);
-        const maxP = top12[0].p;
+        const visibleCount = showAll ? 12 : 8;
+        const topItems = items.slice(0, visibleCount);
+        const maxP = topItems[0].p;
 
         // Is the sampled token outside the visible bars? If so, add one extra row.
         let extra = null;
         if (currentSampledId !== null) {
             const rank = items.findIndex(it => it.id === currentSampledId);
-            if (rank >= 12) extra = { item: items[rank], rank: rank + 1 };
+            if (rank >= visibleCount) extra = { item: items[rank], rank: rank + 1 };
         }
 
         const barH = 14;
         const gap = 3;
-        const rows = top12.length + (extra ? 1 : 0);
+        const rows = topItems.length + (extra ? 1 : 0);
         const w = svg.clientWidth || 320;
         const h = rows * (barH + gap) + 16;
         svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        showMoreButton.hidden = items.length <= 8;
+        showMoreButton.textContent = showAll ? 'show less' : 'show more';
 
         const labelW = 105;
         const barAreaW = w - labelW - 50;
 
         let html = '';
-        top12.forEach((item, idx) => {
+        topItems.forEach((item, idx) => {
             const y = idx * (barH + gap) + 8;
             const barW = (item.p / maxP) * barAreaW;
             const isKept = (idx < topK) && (idx < pCutoffIndex);
@@ -97,8 +102,8 @@ const ProbBars = (() => {
 
             const opacity = isKept ? (0.4 + 0.6 * (item.p / maxP)) : 0.12;
             const textColor = isKept ? '#f8fafc' : '#a9b6cc';
-            const barColor = isKept ? '#8c7cff' : '#4a5568';
-            const outline = isSampled ? ' stroke="#b58cff" stroke-width="1.5"' : '';
+            const barColor = isSampled ? '#ff812f' : isKept ? '#b58cff' : '#655a74';
+            const outline = isSampled ? ' stroke="#ffad70" stroke-width="1.5"' : '';
             const tag = isSampled ? ' ◀ picked' : '';
 
             const isPickable = typeof item.str === 'string' && item.str.length > 0;
@@ -106,7 +111,7 @@ const ProbBars = (() => {
                 <g${isPickable ? ` data-pick-index="${item.index}" role="button" tabindex="0" aria-label="Force token ${vis(item.displayStr)}"` : ''}>
                 <text x="${labelW - 6}" y="${y + 11}" text-anchor="end" fill="${textColor}" font-family="JetBrains Mono" font-size="12">${vis(item.displayStr)}</text>
                 <rect x="${labelW}" y="${y}" width="${barW}" height="${barH}" fill="${barColor}" fill-opacity="${opacity}"${outline} rx="2"/>
-                <text x="${labelW + barW + 5}" y="${y + 11}" fill="${isSampled ? '#decaff' : textColor}" font-family="JetBrains Mono" font-size="12">${(item.p * 100).toFixed(1)}%${tag}</text>
+                <text x="${labelW + barW + 5}" y="${y + 11}" fill="${isSampled ? '#ffad70' : textColor}" font-family="JetBrains Mono" font-size="12">${(item.p * 100).toFixed(1)}%${tag}</text>
                 </g>
             `;
 
@@ -119,13 +124,13 @@ const ProbBars = (() => {
 
         // Extra row for a sampled token that fell outside the top 12
         if (extra) {
-            const y = top12.length * (barH + gap) + 8;
+            const y = topItems.length * (barH + gap) + 8;
             const barW = Math.max(2, (extra.item.p / maxP) * barAreaW);
             const isPickable = typeof extra.item.str === 'string' && extra.item.str.length > 0;
             html += `
                 <g${isPickable ? ` data-pick-index="${extra.item.index}" role="button" tabindex="0" aria-label="Force token ${vis(extra.item.displayStr)}"` : ''}>
                 <text x="${labelW - 6}" y="${y + 11}" text-anchor="end" fill="#decaff" font-family="JetBrains Mono" font-size="12">${vis(extra.item.displayStr)}</text>
-                <rect x="${labelW}" y="${y}" width="${barW}" height="${barH}" fill="#8c7cff" fill-opacity="0.5" stroke="#b58cff" stroke-width="1.5" rx="2"/>
+                <rect x="${labelW}" y="${y}" width="${barW}" height="${barH}" fill="#ff812f" fill-opacity="0.55" stroke="#ffad70" stroke-width="1.5" rx="2"/>
                 <text x="${labelW + barW + 5}" y="${y + 11}" fill="#decaff" font-family="JetBrains Mono" font-size="12">${(extra.item.p * 100).toFixed(1)}% ◀ picked (rank ${extra.rank})</text>
                 </g>
             `;
@@ -137,6 +142,10 @@ const ProbBars = (() => {
     tempSlider.addEventListener('input', rerender);
     toppSlider.addEventListener('input', rerender);
     topkSlider.addEventListener('input', rerender);
+    showMoreButton.addEventListener('click', () => {
+        showAll = !showAll;
+        rerender();
+    });
     svg.addEventListener('click', (event) => pickFromTarget(event.target));
     svg.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {

@@ -12,11 +12,15 @@
 <body>
     <header class="topbar">
         <div class="brand">
-            <span class="brand-mark">◇</span>
+            <span class="brand-mark" aria-hidden="true">👻</span>
             <span class="brand-text">Ghost Tokens</span>
             <span class="brand-sub">confidence, made visible</span>
-            <a class="brand-demo" href="/static/demo.html" title="Replays a saved example without running the model.">static demo</a>
         </div>
+        <nav class="primary-nav" aria-label="Main navigation">
+            <a class="active" href="/dashboard" aria-current="page" data-view="dashboard">Dashboard</a>
+            <a href="#haunt-scan" data-view="scan">Haunt Scan</a>
+            <a href="#underhood" data-open-underhood>Under the hood</a>
+        </nav>
         <div class="status">
             <span id="status-dot" class="dot dot-idle"></span>
             <span id="status-text">idle</span>
@@ -27,11 +31,18 @@
         </div>
     </header>
 
-    <main class="grid">
+    <main class="app-main">
+    <section id="dashboard-view" class="grid">
         <section class="panel panel-center answer-panel">
             <div class="panel-header flex-between">
                 <span>your answer</span>
-                <span id="trace-source-label" class="caption-text">Saved example · generate to try your own prompt.</span>
+                <div class="answer-header-meta">
+                    <span id="trace-source-label" class="caption-text">Saved example · generate to try your own prompt.</span>
+                    <div id="haunt-badge" class="badge-haunt" data-level="idle" role="status" aria-label="Haunt level">
+                        <span class="haunt-number">—</span>
+                        <span class="haunt-tier">Calm</span>
+                    </div>
+                </div>
             </div>
             <div id="branch-banner" class="branch-banner" hidden>
                 <span id="branch-label"></span>
@@ -40,18 +51,10 @@
             <div id="token-stream" class="token-stream" aria-label="Generated answer tokens"></div>
             <div id="empty-hint" class="empty-hint" hidden>Pick a prompt and press generate. Your tokens and confidence trail will appear here.</div>
             <div class="answer-toolbar">
-                <div class="stream-legend">
-                    <span class="legend-solid">Plain word</span> = no ghost signal · <span class="legend-ghost">wavy green word</span> = high entropy and low raw confidence · whitespace and punctuation are ignored.
-                    <span class="ghost-caveat">A ghost means the model had several plausible choices here, which is a signal to double-check, not proof of an error.</span>
+                <div class="stream-legend" aria-label="Token legend">
+                    <span class="legend-solid">Plain</span><span class="legend-ghost">Ghost</span>
                 </div>
-                <span id="haunt-badge" class="badge-haunt" data-level="idle">haunt: —</span>
-            </div>
-            <div class="ghost-sensitivity">
-                <label for="ghost-threshold">ghost sensitivity · answer + scan <span id="ghost-threshold-value">50%</span></label>
-                <div class="sensitivity-endpoints"><span>fewer ghosts</span><span>more ghosts</span></div>
-                <input type="range" id="ghost-threshold" min="0" max="100" step="1" value="50">
-                <div id="ghost-rule" class="ghost-rule">Ghost rule: H ≥ 4.5 bits AND raw P &lt; 15.0%.</div>
-                <div id="scan-rule" class="ghost-rule">Scan rule: surprise ≥ 9.5 bits.</div>
+                <p class="ghost-caveat">A ghost is a signal to double-check, not proof of an error.</p>
             </div>
             <div class="selected-word">
                 <div class="selected-word-header">
@@ -61,7 +64,7 @@
                 <label class="sr-only" for="step-slider">selected answer step</label>
                 <input type="range" id="step-slider" min="0" max="0" value="0">
                 <div class="selected-metrics">
-                    <div class="selected-metric"><span>raw confidence</span><b id="selected-confidence">—</b></div>
+                    <div class="selected-metric"><span>raw confidence</span><b id="selected-confidence">—</b><i class="confidence-meter"></i></div>
                     <div class="selected-metric"><span>entropy</span><b id="selected-entropy">—</b></div>
                     <div class="selected-metric"><span>top-two margin</span><b id="selected-margin">—</b></div>
                 </div>
@@ -83,7 +86,7 @@
         </section>
 
         <section class="panel panel-left">
-            <div class="panel-header">prompt</div>
+            <div class="panel-header">Summon an answer</div>
             <textarea id="prompt" class="prompt-input" rows="2">The capital of France is</textarea>
             <div class="prompt-presets" aria-label="Demo prompts">
                 <button class="btn-quiet" type="button" data-demo-example="easy">easy fact</button>
@@ -100,26 +103,30 @@
             </div>
             <button id="generate-btn" class="btn-primary">generate</button>
             <p class="prompt-hint">A saved example is already loaded. Generate runs the selected prompt with the local model.</p>
-        </section>
-
-        <section class="panel panel-right">
-            <div class="panel-header">next-token probabilities · after sampling</div>
-            <svg id="prob-bars" width="100%" height="230"></svg>
-            <div class="probability-legend"><span aria-hidden="true">┄ ┄ ┄</span> Dashed line = candidates cut off by top-p or top-k.</div>
-            <div id="probability-note" class="hint">Bars show temperature-scaled probabilities within the top 200. Raw full-vocabulary confidence is shown in selected-word details and chip tooltips.</div>
-            <div class="panel-header mt-xs">sampling controls</div>
-            <div class="slider-group">
-                <label>temperature <span id="temp-val">0.70</span>
-                    <input type="range" id="temp-slider" min="0.1" max="2.0" step="0.05" value="0.7">
-                </label>
-                <label>top-p <span id="topp-val">0.90</span>
-                    <input type="range" id="topp-slider" min="0.1" max="1.0" step="0.05" value="0.9">
-                </label>
-                <label>top-k <span id="topk-val">40</span>
-                    <input type="range" id="topk-slider" min="1" max="100" step="1" value="40">
-                </label>
+            <div class="ghost-sensitivity">
+                <label for="ghost-threshold">ghost sensitivity <span id="ghost-threshold-value">50%</span></label>
+                <div class="sensitivity-endpoints"><span>fewer</span><span>more</span></div>
+                <input type="range" id="ghost-threshold" min="0" max="100" step="1" value="50">
+                <details class="rule-info">
+                    <summary aria-label="Ghost detection rule">ⓘ ghost detection rule</summary>
+                    <div id="ghost-rule" class="ghost-rule">Ghost rule: H ≥ 4.5 bits AND raw P &lt; 15.0%.</div>
+                </details>
             </div>
-            <p class="hint">Sampling settings apply to the next answer.</p>
+            <details class="sampling-details">
+                <summary>Sampling controls</summary>
+                <div class="slider-group">
+                    <label>temperature <span id="temp-val">0.70</span>
+                        <input type="range" id="temp-slider" min="0.1" max="2.0" step="0.05" value="0.7">
+                    </label>
+                    <label>top-p <span id="topp-val">0.90</span>
+                        <input type="range" id="topp-slider" min="0.1" max="1.0" step="0.05" value="0.9">
+                    </label>
+                    <label>top-k <span id="topk-val">40</span>
+                        <input type="range" id="topk-slider" min="1" max="100" step="1" value="40">
+                    </label>
+                </div>
+                <p class="hint">Sampling settings apply to the next answer.</p>
+            </details>
             <details class="model-details">
                 <summary>About the model</summary>
                 <div class="mc-grid">
@@ -133,38 +140,15 @@
             </details>
         </section>
 
-        <section class="panel panel-scan" aria-labelledby="scan-heading">
-            <div class="panel-header flex-between">
-                <span id="scan-heading">Haunt Scan · inspect text you already have</span>
-                <span class="caption-text">One pass · up to 150 tokens</span>
-            </div>
-            <label class="sr-only" for="scan-text">Text to scan</label>
-            <textarea id="scan-text" class="prompt-input scan-input" rows="3" placeholder="Paste text to see which tokens SmolLM2-135M found unexpected."></textarea>
-            <div class="scan-presets" aria-label="Haunt Scan examples">
-                <button class="btn-quiet" type="button" data-scan-preset="ordinary">ordinary sentence</button>
-                <button class="btn-quiet" type="button" data-scan-preset="false">false claim</button>
-                <button class="btn-quiet" type="button" data-scan-preset="gibberish">unusual name</button>
-            </div>
-            <div class="scan-actions">
-                <button id="scan-button" class="btn-primary" type="button">scan text</button>
-                <span id="scan-status" class="caption-text" role="status" aria-live="polite">Choose a preset or paste text to begin.</span>
-            </div>
-            <div class="scan-results-toolbar">
-                <div class="scan-meter-copy">
-                    <span id="scan-haunt-level">No scan yet</span>
-                    <span id="scan-haunt-count">0 of 0 content tokens</span>
-                </div>
-                <div id="scan-meter" class="scan-meter" role="meter" aria-label="Haunt Scan ghost percentage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                    <span id="scan-meter-fill"></span>
-                </div>
-            </div>
-            <div id="scan-results" class="scan-results" aria-label="Scanned text tokens">
-                <span class="scan-empty"><span aria-hidden="true">👻</span> Paste text and scan it to see token-level surprise.</span>
-            </div>
-            <p class="scan-honesty">Haunt Scan shows which words a small 135M-parameter model found unexpected. Unexpected does not mean false, and an expected word can still be wrong.</p>
+        <section class="panel panel-right">
+            <div class="panel-header">next-token probabilities · after sampling</div>
+            <svg id="prob-bars" width="100%" height="230"></svg>
+            <button id="prob-show-more" class="btn-quiet prob-show-more" type="button" hidden>show more</button>
+            <div class="probability-legend"><span aria-hidden="true">┄ ┄ ┄</span> Dashed line = candidates cut off by top-p or top-k.</div>
+            <div id="probability-note" class="hint">Bars show temperature-scaled probabilities within the top 200. Raw full-vocabulary confidence is shown in selected-word details and chip tooltips.</div>
         </section>
 
-        <details class="panel panel-underhood">
+        <details id="underhood" class="panel panel-underhood">
             <summary>Under the hood · attention matrix and logit lens</summary>
             <div class="underhood-content">
                 <div class="panel-header flex-between">
@@ -215,6 +199,52 @@
                 <div id="lens-strip" class="lens-strip"></div>
             </div>
         </details>
+    </section>
+
+    <section id="haunt-scan" class="scan-view" aria-labelledby="scan-heading" hidden>
+        <div class="scan-pane scan-input-pane">
+            <div class="panel-header">Haunt Scan</div>
+            <div class="scan-presets" aria-label="Haunt Scan examples">
+                <button class="btn-quiet" type="button" data-scan-preset="ordinary">ordinary sentence</button>
+                <button class="btn-quiet" type="button" data-scan-preset="false">false claim</button>
+                <button class="btn-quiet" type="button" data-scan-preset="gibberish">unusual name</button>
+            </div>
+            <label class="sr-only" for="scan-text">Text to scan</label>
+            <textarea id="scan-text" class="prompt-input scan-input" rows="8" placeholder="Paste text to inspect token-by-token surprise."></textarea>
+            <div class="scan-action-row">
+                <button id="scan-button" class="btn-primary" type="button">scan text</button>
+                <span id="scan-status" class="caption-text" role="status" aria-live="polite">Choose a preset or paste text to begin.</span>
+            </div>
+            <p class="scan-honesty">A ghost is a signal to double-check, not proof of an error.</p>
+        </div>
+        <div class="scan-pane scan-output-pane">
+            <div class="panel-header flex-between">
+                <span id="scan-heading">Scan results</span>
+                <span class="caption-text">up to 150 tokens</span>
+            </div>
+            <div class="scan-results-toolbar">
+                <div class="scan-meter-copy">
+                    <span id="scan-haunt-level">No scan yet</span>
+                    <span id="scan-haunt-count">0 of 0 content tokens</span>
+                </div>
+                <div id="scan-meter" class="scan-meter" role="meter" aria-label="Haunt Scan ghost percentage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-level="idle">
+                    <span id="scan-meter-fill"></span>
+                </div>
+            </div>
+            <div id="scan-results" class="scan-results" aria-label="Scanned text tokens">
+                <div class="scan-empty">
+                    <svg class="scan-mascot" viewBox="0 0 160 180" aria-hidden="true">
+                        <path d="M22 84C22 45 48 18 81 18s58 27 58 66v72l-20-13-19 14-19-14-20 14-19-14-20 13V84Z" fill="#f3ecff"/>
+                        <ellipse cx="62" cy="79" rx="7" ry="10" fill="#2a1745"/>
+                        <ellipse cx="101" cy="79" rx="7" ry="10" fill="#2a1745"/>
+                        <path d="M72 104c5 7 13 7 18 0" fill="none" stroke="#2a1745" stroke-linecap="round" stroke-width="5"/>
+                    </svg>
+                    <span>Paste text to summon some ghosts.</span>
+                </div>
+            </div>
+            <div id="scan-surprise-strip" class="scan-surprise-strip" aria-label="Surprise by token"></div>
+        </div>
+    </section>
     </main>
 
     <dialog id="head-gallery" class="head-gallery-dialog">
@@ -237,7 +267,8 @@
   <script src="/static/heatmap.js"></script>
   <script src="/static/probs.js"></script>
   <script src="/static/lens.js"></script>
-  <script src="/static/scan.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/scan.js"></script>
+  <script src="/static/scan-ui.js"></script>
 </body>
 </html>

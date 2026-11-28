@@ -1,4 +1,3 @@
-/* Haunt Scan UI helpers. */
 window.HauntScan = (() => {
     const presets = {
         ordinary: 'The sun rises in the east and sets in the west.',
