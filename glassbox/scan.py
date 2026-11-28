@@ -50,7 +50,9 @@ def scan_text(
 
     records = []
     for index, token_id in enumerate(token_ids):
-        logits = np.asarray(logits_by_position[len(prefix_ids) - 1 + index], dtype=np.float64)
+        logits = np.asarray(
+            logits_by_position[len(prefix_ids) - 1 + index], dtype=np.float64
+        )
         shifted_logits = logits - np.max(logits)
         log_probabilities = shifted_logits - np.log(np.exp(shifted_logits).sum())
         probabilities = np.exp(log_probabilities)
